@@ -1,3 +1,8 @@
+from pathlib import Path
+
+import pandas as pd
+
+
 def pregunta_10():
     """
     Para cada registro del archivo, en el mismo orden en que aparecen,
@@ -11,4 +16,13 @@ def pregunta_10():
         [("E", 3, 5), ("A", 3, 4), ("B", 4, 4), ...]
     """
 
-    raise NotImplementedError
+    ruta = Path(__file__).resolve().parent.parent / "data" / "data.csv.gz"
+    df = pd.read_csv(ruta, sep="\t", header=None)
+    df = df.rename(columns={0: "letter", 1: "value", 2: "date",3:"codes",4:"metrics"})
+    query = []
+    for letter, codes, metrics  in zip(df["letter"],df["codes"],df["metrics"]):
+
+        query.append((letter,len(codes.split(",")), len(metrics.split(","))))
+
+
+    return query

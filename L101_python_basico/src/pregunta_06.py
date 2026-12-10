@@ -1,3 +1,5 @@
+import pandas as pd
+from pathlib import Path
 def pregunta_06():
     """
     La quinta columna (`metrics`) contiene pares `clave:valor` separados por
@@ -12,5 +14,29 @@ def pregunta_06():
 
         [("aaa", 1, 9), ("bbb", 1, 9), ...]
     """
+    ruta = Path(__file__).resolve().parent.parent / "data" / "data.csv.gz"
+    df = pd.read_csv(ruta, sep="\t", header=None)
+    df = df.rename(columns={0: "letter", 1: "value",4:"metrics"})
+    dic= {}
+    for value in df["metrics"]:
+        value = value.split(",")
+        for i in value:
+            c,v = i.split(":")
+            v = int(v)
 
-    raise NotImplementedError
+            if c not in dic:
+                dic[c] = [v,v]
+
+            else:
+                if v < dic[c][0]:
+                    dic[c][0] = v
+                if v > dic[c][1]:
+                    dic[c][1]= v
+
+    resultado= [
+        (c,dic[c][0],dic[c][1]) for c in sorted(dic.keys())
+        ]
+            
+    return resultado
+
+

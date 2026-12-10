@@ -1,3 +1,5 @@
+import pandas as pd
+from pathlib import Path
 def pregunta_01():
     """
     Calcule la suma de los valores de la segunda columna (`value`) del
@@ -7,5 +9,8 @@ def pregunta_01():
 
         214
     """
+    ruta_datos = Path(__file__).resolve().parent.parent / "data" / "data.csv.gz"
+    datos = pd.read_csv(ruta_datos, sep="\t", header=None)
+    return int(datos[1].sum())
 
-    raise NotImplementedError
+  
