@@ -1,3 +1,6 @@
+import pandas as pd
+from pathlib import Path
+
 def pregunta_01():
     """
     El archivo `data/clusters_report.txt` es un reporte de clústeres de
@@ -25,5 +28,42 @@ def pregunta_01():
         1        2                         102                          15.4
         ...
     """
+    ruta = Path(__file__).resolve().parent.parent / "data" / "clusters_report.txt"
 
-    raise NotImplementedError
+    with open(ruta, "r", encoding="utf-8") as archivo:
+        lineas = archivo.readlines()[4:]
+
+    registros = []
+    registro_actual = None
+
+    for linea in lineas:
+        if not linea.strip():
+            continue
+
+        partes = linea.split()
+
+        if partes[0].isdigit():
+            if registro_actual is not None:
+                registros.append(registro_actual)
+
+            registro_actual = {
+                "cluster": int(partes[0]),
+                "cantidad_de_palabras_clave": int(partes[1]),
+                "porcentaje_de_palabras_clave": float(partes[2].replace(",", ".")),
+                "principales_palabras_clave": " ".join(partes[4:]),
+            }
+        elif registro_actual is not None:
+            registro_actual["principales_palabras_clave"] += " " + " ".join(partes)
+
+    if registro_actual is not None:
+        registros.append(registro_actual)
+
+    df = pd.DataFrame(registros)
+
+    df["principales_palabras_clave"] = (
+        df["principales_palabras_clave"]
+        .str.rstrip(".")
+        .str.replace(" ,", ",", regex=False)
+    )
+
+    return df

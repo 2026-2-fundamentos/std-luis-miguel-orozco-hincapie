@@ -1,3 +1,6 @@
+import pandas as pd
+from pathlib import Path
+
 def pregunta_01():
     """
     Las frases de este laboratorio no están en una tabla, sino en miles de
@@ -25,5 +28,26 @@ def pregunta_01():
         "Cardona slowed her vehicle , turned around ...",neutral
         ...
     """
+    base_dir = Path("data")
+    output_dir = Path("submission")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    splits = ["train", "test"]
+    sentiments = sorted(["negative", "neutral", "positive"])
 
-    raise NotImplementedError
+    for split in splits:
+        records = []
+
+        for sentiment in sentiments:
+            sentiment_dir = base_dir / split / sentiment
+            txt_files = sorted(sentiment_dir.glob("*.txt"), key=lambda p: p.name)
+
+            for file_path in txt_files:
+                phrase = file_path.read_text(encoding="utf-8").strip()
+                records.append({
+                    "phrase": phrase,
+                    "target": sentiment,
+                })
+
+        df = pd.DataFrame(records, columns=["phrase", "target"])
+        output_file = output_dir / f"{split}_dataset.csv"
+        df.to_csv(output_file, index=False)
