@@ -1,5 +1,7 @@
 import pandas as pd
-
+from pathlib import Path
+import matplotlib.pyplot as plt
+import numpy as np
 
 def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
@@ -61,4 +63,93 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    RUTA_WEB = Path(__file__).resolve().parent.parent/"data"/"historical_requests_web.csv.gz"
+    RUTA_LETTER = Path(__file__).resolve().parent.parent/"data"/"historical_requests_letter.csv.gz"
+    FILE_OUT1 = Path(__file__).resolve().parent.parent / "submission" / "channel_summary.csv"
+    FILE_OUT2 = Path(__file__).resolve().parent.parent / "submission" / "yearly_summary.csv"
+    FILE_OUT3 = Path(__file__).resolve().parent.parent / "submission" / "entry_day_summary.csv"
+
+    web = pd.read_csv(RUTA_WEB).drop_duplicates()
+    letter = pd.read_csv(RUTA_LETTER).drop_duplicates()
+
+    web["channel"] = "web"
+    letter["channel"] = "letter"
+
+    df = pd.concat([web,letter], ignore_index= True)
+    df["in_date"] = pd.to_datetime(df["in_date"])
+    df["out_date"] = pd.to_datetime(df["out_date"])
+    df["calendar_days"] = (df["out_date"] - df["in_date"]).dt.days
+
+    mask = df["out_date"].notna()
+    df.loc[mask, "business_days"] = np.busday_count(
+        df.loc[mask, "in_date"].values.astype("datetime64[D]") + np.timedelta64(1, "D"),
+        df.loc[mask, "out_date"].values.astype("datetime64[D]") + np.timedelta64(1, "D"),
+    )
+    df["on_time"] = (df["out_date"].notna()) & (df["business_days"] <= 15)
+
+    canal = (
+        
+        df.groupby("channel", as_index=False).agg(
+            
+            requests=("channel", "size"),
+            answered=("out_date", "count"),
+            median_business_days=("business_days", "median"),
+            on_time_rate=("on_time", "mean"),
+        )
+        .sort_values("channel")
+        .reset_index(drop=True)
+    )
+
+    canal["pending"] = canal["requests"] - canal["answered"]
+    canal = canal[
+        [
+            "channel",
+            "requests",
+            "answered",
+            "pending",
+            "median_business_days",
+            "on_time_rate",
+        ]
+    ]
+    df["year"] = df["in_date"].dt.year
+
+    anual = (
+        df.groupby(["year", "channel"], as_index=False)
+        .agg(
+            requests=("channel", "size"),
+            answered=("out_date", "count"),
+            on_time_rate=("on_time", "mean"),
+        )
+        .sort_values(["year", "channel"])
+        .reset_index(drop=True)
+    )
+    anual["pending"] = anual["requests"] - anual["answered"]
+    anual = anual[["year", "channel", "requests", "pending", "on_time_rate"]]
+
+    dias = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ]
+
+    entrada = (
+        df.groupby("day_name")
+        .agg(
+            requests=("day_name", "size"),
+            median_calendar_days=("calendar_days", "median"),
+            median_business_days=("business_days", "median"),
+        )
+        .reindex(dias)
+        .reset_index()
+    )
+
+    canal.to_csv(   FILE_OUT1, index=False)
+    anual.to_csv(   FILE_OUT2, index=False)
+    entrada.to_csv( FILE_OUT3, index=False)
+
+    query = (canal, anual, entrada)
+    return query

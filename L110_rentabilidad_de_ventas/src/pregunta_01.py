@@ -1,5 +1,5 @@
 import pandas as pd
-
+from pathlib import Path
 
 def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
@@ -49,5 +49,102 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         0%,166,170539.05,29472.3789,0.1728,0.488,...
         ...
     """
+    ruta = Path(__file__).resolve().parent.parent / "data" / "superstore_orders.csv.gz"
+    OUTFILE = Path(__file__).resolve().parent.parent / "submission"
 
-    raise NotImplementedError
+    df = pd.read_csv(ruta,sep=";",decimal=",")
+    df["loss"] = df["Profit"] < 0
+    df["lval"] = df["Profit"].where(df["loss"], 0.0).abs()
+
+    ords = ["0%", "1%-5%", "6%-10%", "más de 10%"]
+    df["band"] = pd.cut(
+        df["Discount"],
+        bins=[-float("inf"), 0.0, 0.05, 0.10, float("inf")],
+        labels=ords,
+        right=True,
+    )
+
+    lins = len(df)
+    peds = df["Order ID"].nunique()
+    sals = df["Sales"].sum()
+    prof = df["Profit"].sum()
+    llin = int(df["loss"].sum())
+    lpro = df["lval"].sum()
+
+    res1 = pd.DataFrame(
+        [
+            {
+                "lines": lins,
+                "orders": peds,
+                "sales": sals,
+                "profit": prof,
+                "profit_margin": prof / sals if sals else 0.0,
+                "loss_lines": llin,
+                "loss_line_rate": llin / lins if lins else 0.0,
+                "lost_profit": lpro,
+            }
+        ]
+    )
+
+    res2 = (
+        df.groupby("band", observed=False)
+        .agg(
+            lines=("Order ID", "count"),
+            sales=("Sales", "sum"),
+            profit=("Profit", "sum"),
+            loss_lines=("loss", "sum"),
+            lost_profit=("lval", "sum"),
+        )
+        .reindex(ords)
+        .reset_index()
+        .rename(columns={"band": "discount_band"})
+    )
+    res2["profit_margin"] = res2["profit"] / res2["sales"]
+    res2["loss_line_rate"] = res2["loss_lines"] / res2["lines"]
+    res2 = res2[
+        [
+            "discount_band",
+            "lines",
+            "sales",
+            "profit",
+            "profit_margin",
+            "loss_line_rate",
+            "lost_profit",
+        ]
+    ]
+
+    segs = (
+        df.groupby(["Customer Segment", "Product Category"], observed=False)
+        .agg(
+            lines=("Order ID", "count"),
+            sales=("Sales", "sum"),
+            profit=("Profit", "sum"),
+            lost_profit=("lval", "sum"),
+        )
+        .reset_index()
+    )
+    segs = segs[segs["lines"] >= 100].copy()
+    segs["profit_margin"] = segs["profit"] / segs["sales"]
+
+    res3 = (
+        segs.sort_values(by="lost_profit", ascending=False)
+        .head(5)[
+            [
+                "Customer Segment",
+                "Product Category",
+                "lines",
+                "sales",
+                "profit",
+                "profit_margin",
+                "lost_profit",
+            ]
+        ]
+        .reset_index(drop=True)
+    )
+
+    res1.to_csv(OUTFILE / "profitability_summary.csv", index=False)
+    res2.to_csv(OUTFILE / "discount_summary.csv", index=False)
+    res3.to_csv(OUTFILE / "priority_segments.csv", index=False)
+
+    
+    

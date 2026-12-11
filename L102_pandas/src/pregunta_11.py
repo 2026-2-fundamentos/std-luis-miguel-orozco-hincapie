@@ -1,3 +1,8 @@
+from pathlib import Path
+
+import pandas as pd
+
+
 def pregunta_11():
     """
     En `data/tbl1.tsv`, cada valor de la columna `c0` aparece en varias
@@ -14,5 +19,8 @@ def pregunta_11():
         2    2  a,c,e,f
         ...
     """
-
-    raise NotImplementedError
+    ruta = Path(__file__).resolve().parent.parent / "data" / "tbl1.tsv"
+    df = pd.read_csv(ruta, sep="\t")
+    df = df.sort_values(["c0", "c4"])
+    query = df.groupby("c0", as_index=False)["c4"].agg(",".join)
+    return query

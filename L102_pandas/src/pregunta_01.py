@@ -1,3 +1,5 @@
+import pandas as pd
+from pathlib import Path    
 def pregunta_01():
     """
     ¿Cuántos registros tiene la tabla `data/tbl0.tsv`? Retorne la cantidad
@@ -8,4 +10,7 @@ def pregunta_01():
         40
     """
 
-    raise NotImplementedError
+    df = pd.read_csv(Path("data/tbl0.tsv"),sep="\t")
+    return (df.shape[0])
+
+

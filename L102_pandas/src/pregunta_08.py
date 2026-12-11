@@ -1,3 +1,8 @@
+from pathlib import Path
+
+import pandas as pd
+
+
 def pregunta_08():
     """
     Retorne la tabla `data/tbl0.tsv` completa con una columna adicional
@@ -11,5 +16,7 @@ def pregunta_08():
         2    2  B   5  1998-05-02     7
         ...
     """
-
-    raise NotImplementedError
+    ruta = Path(__file__).resolve().parent.parent / "data" / "tbl0.tsv"
+    query = pd.read_csv(ruta, sep="\t")
+    query["suma"] = query["c0"] + query["c2"]
+    return query

@@ -1,6 +1,5 @@
 import pandas as pd
-
-
+from pathlib import Path
 def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
     Los datos de una campaña de mercadeo bancario llegaron repartidos en diez
@@ -42,5 +41,82 @@ def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         0,1,261,...,2022-05-13
         ...
     """
+# 1. Definir rutas relativas seguras respecto a este archivo .py
+    root_dir = Path(__file__).resolve().parent.parent
+    data_dir = root_dir / "data"
+    submission_dir = root_dir / "submission"
+    submission_dir.mkdir(parents=True, exist_ok=True)
 
-    raise NotImplementedError
+    # 2. Leer y concatenar los 10 archivos comprimidos en orden
+    archivos = sorted(data_dir.glob("bank-marketing-campaing-*.csv.gz"))
+    df = pd.concat((pd.read_csv(archivo) for archivo in archivos), ignore_index=True)
+
+
+    client = df[
+        [
+            "client_id",
+            "age",
+            "job",
+            "marital",
+            "education",
+            "credit_default",
+            "mortgage",
+        ]
+    ].copy()
+
+    client["job"] = (
+        client["job"]
+        .str.replace(".", "", regex=False)
+        .str.replace("-", "_", regex=False)
+    )
+
+    client["education"] = (
+        client["education"]
+        .str.replace(".", "_", regex=False)
+        .replace("unknown", pd.NA)
+    )
+
+    client["credit_default"] = (client["credit_default"] == "yes").astype(int)
+    client["mortgage"] = (client["mortgage"] == "yes").astype(int)
+
+
+    campaign = df[
+        [
+            "client_id",
+            "number_contacts",
+            "contact_duration",
+            "previous_campaign_contacts",
+            "previous_outcome",
+            "campaign_outcome",
+        ]
+    ].copy()
+
+    campaign["previous_outcome"] = (df["previous_outcome"] == "success").astype(int)
+    campaign["campaign_outcome"] = (df["campaign_outcome"] == "yes").astype(int)
+
+    fechas_str = (
+        "2022-"
+        + df["month"].astype(str).str.capitalize()
+        + "-"
+        + df["day"].astype(str)
+    )
+    campaign["last_contact_date"] = pd.to_datetime(
+        fechas_str, format="%Y-%b-%d"
+    ).dt.strftime("%Y-%m-%d")
+
+    ##
+    economics = df[
+        [
+            "client_id",
+            "cons_price_idx",
+            "euribor_three_months",
+        ]
+    ].copy()
+
+    # 3. Guardar cada tabla sin compresión y sin índice de Pandas
+    client.to_csv(submission_dir / "client.csv", index=False)
+    campaign.to_csv(submission_dir / "campaign.csv", index=False)
+    economics.to_csv(submission_dir / "economics.csv", index=False)
+
+    # 4. Retornar las tres tablas en el orden solicitado
+    return client, campaign, economics

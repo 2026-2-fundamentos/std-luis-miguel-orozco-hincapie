@@ -27,3 +27,8 @@
 --
 --  Escriba su consulta debajo de esta línea.
 --
+SELECT *
+FROM tbl1
+WHERE k0 != "A" AND k0 != "B" AND
+      c13 != 200 AND c13 != 900
+ORDER BY c14 ASC;

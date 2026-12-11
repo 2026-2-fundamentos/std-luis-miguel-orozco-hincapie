@@ -1,3 +1,6 @@
+import pandas as pd
+import json
+from pathlib import Path
 def pregunta_01():
     """
     Una aseguradora quiere publicar datos de sus afiliados para que un grupo
@@ -80,4 +83,111 @@ def pregunta_01():
         }
     """
 
-    raise NotImplementedError
+
+    root_dir = Path(__file__).resolve().parent.parent
+    data_file = root_dir / "data" / "insurance.csv.gz"
+    submission_dir = root_dir / "submission"
+    submission_dir.mkdir(parents=True, exist_ok=True)
+
+    report_file = submission_dir / "privacy_report.json"
+    published_file = submission_dir / "insurance_published.csv"
+
+    df = pd.read_csv(data_file)
+
+    orig_qis = ["age", "sex", "bmi", "children", "region"]
+    orig_class_sizes = df.groupby(orig_qis, observed=False).size()
+    original_k = int(orig_class_sizes.min())
+    original_unique_records = int((orig_class_sizes == 1).sum())
+
+    df["age_group"] = pd.cut(
+        df["age"],
+        bins=[17, 29, 39, 49, 64],
+        labels=["18-29", "30-39", "40-49", "50-64"],
+    ).astype(str)
+
+    df["bmi_group"] = pd.cut(
+        df["bmi"],
+        bins=[-float("inf"), 18.5, 25.0, 30.0, float("inf")],
+        labels=["bajo peso", "normal", "sobrepeso", "obesidad"],
+        right=False,  
+    ).astype(str)
+
+    df["children_group"] = pd.cut(
+        df["children"],
+        bins=[-1, 0, 2, float("inf")],
+        labels=["0", "1-2", "3+"],
+    ).astype(str)
+
+    k_threshold = 5
+    schemes_def = {
+        "with_children": ["age_group", "sex", "bmi_group", "children_group", "region"],
+        "without_children": ["age_group", "sex", "bmi_group", "region"],
+    }
+
+    schemes_report = {}
+    published_dfs = {}
+
+    for scheme_name, qis in schemes_def.items():
+        class_sizes = df.groupby(qis)["smoker"].transform("size")
+        group_counts = df.groupby(qis).size()
+
+        equivalence_classes = int(len(group_counts))
+        k_before_suppression = int(group_counts.min())
+
+        keep_mask = class_sizes >= k_threshold
+        suppressed_records = int((~keep_mask).sum())
+        published_df = df.loc[keep_mask].copy()
+        published_records = int(len(published_df))
+
+        pub_groups = published_df.groupby(qis)["smoker"]
+        published_classes = int(pub_groups.ngroups)
+
+        diverse_counts = pub_groups.nunique()
+        no_diversity_mask = pub_groups.transform("nunique") == 1
+
+        classes_without_smoker_diversity = int((diverse_counts == 1).sum())
+        records_without_smoker_diversity = int(no_diversity_mask.sum())
+
+        schemes_report[scheme_name] = {
+            "quasi_identifiers": qis,
+            "equivalence_classes": equivalence_classes,
+            "k_before_suppression": k_before_suppression,
+            "suppressed_records": suppressed_records,
+            "published_records": published_records,
+            "published_classes": published_classes,
+            "classes_without_smoker_diversity": classes_without_smoker_diversity,
+            "records_without_smoker_diversity": records_without_smoker_diversity,
+        }
+        published_dfs[scheme_name] = published_df
+
+    # 6. Seleccionar el esquema que suprime menos registros
+    selected_scheme = min(
+        schemes_report,
+        key=lambda name: schemes_report[name]["suppressed_records"],
+    )
+    selected_qis = schemes_def[selected_scheme]
+    selected_df = published_dfs[selected_scheme]
+
+    mean_charges_original = float(df["charges"].mean())
+    mean_charges_published = float(selected_df["charges"].mean())
+    smoker_rate_original = float((df["smoker"] == "yes").mean())
+    smoker_rate_published = float((selected_df["smoker"] == "yes").mean())
+
+    report = {
+        "original_k": original_k,
+        "original_unique_records": original_unique_records,
+        "schemes": schemes_report,
+        "selected_scheme": selected_scheme,
+        "mean_charges_original": mean_charges_original,
+        "mean_charges_published": mean_charges_published,
+        "smoker_rate_original": smoker_rate_original,
+        "smoker_rate_published": smoker_rate_published,
+    }
+
+    with open(report_file, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2, ensure_ascii=False)
+
+    output_cols = selected_qis + ["smoker", "charges"]
+    selected_df[output_cols].to_csv(published_file, index=False)
+
+    return report
